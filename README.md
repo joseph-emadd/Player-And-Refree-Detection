@@ -42,6 +42,16 @@ The three classes are:
 | 1        | Player     |
 | 2        | Referee    |
 
+The dataset has **480 labeled frames** with **7,920 bounding boxes** (counted before the 80/20 split):
+
+| Class | Boxes | Share |
+| ----- | ----- | ----- |
+| Player | 7,219 | 91.1% |
+| Referee | 433 | 5.5% |
+| GoalKeeper | 268 | 3.4% |
+
+Players dominate the labels, so goalkeepers and referees are the harder classes for the model.
+
 Before training, the annotations are validated to check:
 
 * Correct annotation format
