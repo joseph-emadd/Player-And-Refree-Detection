@@ -1,204 +1,79 @@
-# ⚽ Football Player Detection & Tracking
+# ⚽ Football Player & Referee Detection and Tracking
 
-A computer vision project for detecting and tracking football players, goalkeepers, and referees in match videos using **YOLO11** and **ByteTrack**.
+Detects and tracks football players, goalkeepers and referees in match footage with **YOLO11** and **ByteTrack**.
 
-## Project Overview
+![Validation predictions](results/val_predictions.jpg)
 
-This project builds an object detection and tracking pipeline for football match footage.
+## Results
 
-The model is trained to detect three classes:
+YOLO11s trained for 100 epochs on a Tesla T4 (about 20 minutes, best weights at epoch 80). Measured on the 120-image validation split:
 
-* **GoalKeeper**
-* **Player**
-* **Referee**
+| Class | Precision | Recall | AP50 | AP50-95 |
+|---|---|---|---|---|
+| **All** | **0.881** | **0.863** | **0.872** | **0.464** |
+| Player | 0.890 | 0.879 | 0.882 | 0.546 |
+| Referee | 0.881 | 0.843 | 0.871 | 0.403 |
+| GoalKeeper | 0.870 | 0.867 | 0.863 | 0.443 |
 
-After training, the best-performing YOLO model is used to track detected objects in a football match video using the **ByteTrack** tracking algorithm.
+- **The model rarely confuses the classes.** In the normalized confusion matrix, 98% of players, 96% of referees and 92% of goalkeepers get the right label, although players make up 91% of the boxes.
+- **Most false positives are extra "Player" boxes**, probably on people who are not labeled, such as substitutes and staff near the touchline.
+- **mAP50-95 (0.46) is much lower than mAP50 (0.87).** The players are small in wide broadcast shots, so the model finds them but its boxes are not always tight.
+- The validation loss stops improving after about epoch 50 while the training loss keeps falling, so more training would not help much; more data would.
 
-## 🛠️ Technologies Used
+| Training curves | Confusion matrix |
+|---|---|
+| ![Training curves](results/training_curves.png) | ![Confusion matrix](results/confusion_matrix_normalized.png) |
 
-* Python
-* Google Colab
-* PyTorch
-* Ultralytics YOLO11
-* ByteTrack
-* OpenCV
-* Google Drive
+## Dataset
 
-## 📂 Dataset
+Exported from Roboflow in YOLO format: **600 frames** from broadcast footage with **9,939 bounding boxes**, split 80/20 with a fixed seed (the export had no validation split).
 
-The dataset uses the YOLO annotation format.
+| Split | Images | Player | Referee | GoalKeeper | Boxes |
+|---|---|---|---|---|---|
+| Train | 480 | 7,316 | 433 | 269 | 8,018 |
+| Valid | 120 | 1,757 | 102 | 62 | 1,921 |
+| **Total** | **600** | **9,073** | **535** | **331** | **9,939** |
 
-Each annotation contains:
+Every label file is checked before training: 5 values per line, a valid class ID, numbers only, and box coordinates inside `[0, 1]`. All 600 files passed.
 
-```text
-class_id x_center y_center width height
-```
+The frames are randomly split, so the validation set can contain frames from the same matches as the training set. Scores on footage from unseen matches would likely be lower.
 
-The three classes are:
-
-| Class ID | Class      |
-| -------- | ---------- |
-| 0        | GoalKeeper |
-| 1        | Player     |
-| 2        | Referee    |
-
-The dataset has **480 labeled frames** with **7,920 bounding boxes** (counted before the 80/20 split):
-
-| Class | Boxes | Share |
-| ----- | ----- | ----- |
-| Player | 7,219 | 91.1% |
-| Referee | 433 | 5.5% |
-| GoalKeeper | 268 | 3.4% |
-
-Players dominate the labels, so goalkeepers and referees are the harder classes for the model.
-
-Before training, the annotations are validated to check:
-
-* Correct annotation format
-* Valid class IDs
-* Numeric bounding-box values
-* Bounding-box values within the `[0, 1]` range
-
-## 🔄 Data Preparation
-
-The dataset is divided into:
-
-* **80% Training**
-* **20% Validation**
-
-A fixed random seed is used to make the split reproducible.
-
-A `data.yaml` configuration file is then created for YOLO training.
-
-## 🤖 Model Training
-
-The project uses the lightweight **YOLO11n** model as the base model.
-
-Training configuration:
-
-* **Model:** YOLO11n
-* **Epochs:** 100
-* **Image Size:** 640 × 640
-* **Batch Size:** 16
-* **Patience:** 20 epochs
-* **GPU:** CUDA device
-
-The best trained model is saved as:
+## Pipeline
 
 ```text
-training/football_yolo/weights/best.pt
+Roboflow zip (Google Drive)
+   → unzip to local Colab disk
+   → label validation + class counts
+   → 80/20 train/validation split
+   → YOLO11s training (100 epochs, 640×640, early stopping patience 20)
+   → per-class evaluation (precision, recall, AP50, AP50-95)
+   → ByteTrack tracking on a match video
 ```
 
-## 🎥 Object Tracking
+Tracking settings: `bytetrack.yaml`, confidence 0.25, IoU 0.5, persistent IDs, processed frame by frame so long videos fit in memory.
 
-After training, the best model is used to detect and track objects in a football match video.
+## How to run
 
-The project uses:
+1. Put the Roboflow export (YOLOv8/YOLOv11 format zip) in `MyDrive/Player Detection/` on Google Drive.
+2. Optional: put a match video in `MyDrive/Player Detection/videos/` for the tracking step.
+3. Open `Player_Detection.ipynb` in Google Colab, choose a T4 GPU and run all cells.
 
-**ByteTrack**
+The notebook saves weights, plots and a `metrics_val.json` file back to Drive, and its last cell prints a summary of the run.
 
-with:
+## Files
 
-* Confidence threshold: `0.25`
-* IoU threshold: `0.5`
-* Persistent tracking enabled
+| File | Description |
+|---|---|
+| `Player_Detection.ipynb` | Full pipeline with outputs: data checks, training, evaluation, tracking |
+| `results/` | Training curves, confusion matrix, PR curve and validation predictions |
+| `Screenshot (201–204).png` | Frames from an earlier tracking run on a match video |
 
-The tracking output is saved to the `tracking` directory.
+## Next steps
 
-## 📊 Pipeline
+- Test on frames from matches that are not in the training data
+- Assign players to teams from jersey colours
+- Measure distance covered per tracked player
 
-```text
-Football Dataset
-       ↓
-Label Validation
-       ↓
-Train / Validation Split
-       ↓
-YOLO11n Training
-       ↓
-Best Model (best.pt)
-       ↓
-Football Match Video
-       ↓
-Object Detection
-       ↓
-ByteTrack
-       ↓
-Tracked Video
-```
+## Tech
 
-## 🚀 How to Run
-
-### 1. Open the Notebook
-
-Open `Player_Detection.ipynb` in Google Colab.
-
-### 2. Connect Google Drive
-
-The notebook uses Google Drive to store the dataset, trained model, videos, and results.
-
-Expected project structure:
-
-```text
-player detection/
-│
-├── train/
-│   ├── images/
-│   └── labels/
-│
-├── valid/
-│   ├── images/
-│   └── labels/
-│
-├── videos/
-│   └── match.mp4
-│
-├── training/
-│   └── football_yolo/
-│       └── weights/
-│           └── best.pt
-│
-└── tracking/
-```
-
-### 3. Install Dependencies
-
-The notebook installs Ultralytics automatically:
-
-```python
-!pip install -q ultralytics
-```
-
-### 4. Train the Model
-
-Run the training cells to train YOLO11n on the football dataset.
-
-### 5. Track a Match Video
-
-Place your football video inside the `videos` folder and update the video path if necessary.
-
-The trained model will then be used with ByteTrack to generate the tracked video.
-
-## 📁 Files
-
-| File                     | Description                             |
-| ------------------------ | --------------------------------------- |
-| `Player_Detection.ipynb` | Complete training and tracking pipeline |
-| `best.pt`                | Best trained YOLO model                 |
-| `data.yaml`              | Dataset configuration                   |
-| `match.mp4`              | Input football match video              |
-| `match.avi`              | Output tracked video                    |
-
-## 🎯 Future Improvements
-
-Possible improvements include:
-
-* Evaluate the model using mAP, Precision, and Recall
-* Add more football datasets
-* Improve detection of players under occlusion
-* Track individual players more consistently
-* Add player statistics such as movement and distance
-* Detect teams based on jersey colors
-* Add real-time detection from live video
-
-⭐ If you find this project useful, feel free to star the repository.
+Python · Ultralytics YOLO11 · ByteTrack · PyTorch · OpenCV · Google Colab
